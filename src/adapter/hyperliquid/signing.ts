@@ -414,10 +414,12 @@ function hexToBytes(hex: string): Uint8Array {
  * Trigger type key order: isMarket, triggerPx, tpsl
  *
  * Every `p`, `s` and `triggerPx` is rewritten into the canonical decimal form
- * the exchange requires ("0011.50" -> "11.5", ".5" -> "0.5", "1e21" -> plain
- * digits).
- * @throws {NonCanonicalDecimalError} if one of them is not a non-negative
- *   decimal number (empty, whitespace, a comma, a sign other than "+", NaN).
+ * the exchange requires ("0011.50" -> "11.5", ".5" -> "0.5", "+5" -> "5",
+ * "1e21" -> plain digits, "-0" -> "0"). Zero is canonical and passes; the
+ * adapters refuse zero sizes and prices before they get here.
+ * @throws {NonCanonicalDecimalError} if one of them is not a decimal number
+ *   (empty, whitespace, a comma, more than one ".", NaN, Infinity) or is
+ *   negative and not zero.
  */
 export function sortOrderAction(
   action: HLOrderAction & { builder?: HLBuilderWire },
@@ -524,7 +526,9 @@ function sortOrderWire(o: HLOrderWire): HLOrderWire {
 /**
  * Sort a modify action into canonical key order.
  * Key order: type, oid, order
- * Inner order wire uses the same canonical order as place-order.
+ * Inner order wire uses the same canonical order and the same decimal
+ * rewriting as sortOrderAction.
+ * @throws {NonCanonicalDecimalError} as sortOrderAction does.
  */
 export function sortModifyAction(action: HLModifyAction): HLModifyAction {
   return {
@@ -537,6 +541,8 @@ export function sortModifyAction(action: HLModifyAction): HLModifyAction {
 /**
  * Sort a batchModify action into canonical key order.
  * Key order: type, modifies. Each modify entry uses key order: oid, order.
+ * Each order wire gets the same decimal rewriting as sortOrderAction.
+ * @throws {NonCanonicalDecimalError} as sortOrderAction does.
  */
 export function sortBatchModifyAction(
   action: HLBatchModifyAction,
@@ -559,9 +565,10 @@ export function sortBatchModifyAction(
  *   negateQuestion:  question, outcome, amount
  *
  * `amount` is rewritten by canonicalDecimal so trailing zeros do not desync
- * the client signature from HL's server-side hash; text that is not a
- * non-negative decimal throws NonCanonicalDecimalError. `null` is preserved (encodes
- * as msgpack 0xc0 / "max amount").
+ * the client signature from HL's server-side hash ("-0" becomes "0"). Text
+ * that is not a decimal number, or is negative and not zero, throws
+ * NonCanonicalDecimalError. `null` is preserved (encodes as msgpack 0xc0 /
+ * "max amount").
  */
 export function sortUserOutcomeAction(
   action: HLUserOutcomeAction,

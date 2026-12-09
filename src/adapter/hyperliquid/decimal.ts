@@ -26,12 +26,14 @@ const MAX_ECHO = 40;
 const DECIMAL = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/;
 
 /**
- * Thrown when a price, size, trigger price or amount headed for a signed
- * action is not a non-negative decimal number: empty text, whitespace, a
- * comma, more than one ".", `NaN`, `Infinity`, or a negative value.
+ * Thrown by `canonicalDecimal` when a price, size, trigger price or amount is
+ * not a non-negative decimal number: empty text, whitespace, a comma, more
+ * than one ".", `NaN`, `Infinity`, a negative value other than zero, or an
+ * exponent beyond ±1000.
  *
  * Unambiguous spellings of a number (`"0011.5"`, `".5"`, `"+5"`, `"1.50"`,
- * `"1e21"`) are not errors; they are rewritten to the canonical form.
+ * `"1e21"`, `"-0"`) are not errors; they are rewritten to the canonical form.
+ * The SDK's adapters catch it and return a failed result instead of throwing.
  */
 export class NonCanonicalDecimalError extends Error {
   constructor(
@@ -67,11 +69,12 @@ function trimTrailingZeros(s: string): string {
  * Leading zeros, a missing leading digit, a `+` sign, trailing zeros, a
  * trailing "." and exponent notation are normalised (`"0011.50"` -> `"11.5"`,
  * `".5"` -> `"0.5"`, `"1e21"` -> `"1000000000000000000000"`). Negative zero
- * becomes `"0"`.
+ * becomes `"0"`. Use it on any decimal you put into an action you build
+ * yourself for `createL1ActionHash`.
  *
  * @param field Names the value in the error, such as `"price"` or `"size"`.
- * @throws {NonCanonicalDecimalError} if `value` is not a non-negative decimal
- *   number.
+ * @throws {NonCanonicalDecimalError} if `value` is not a decimal number, is
+ *   negative and not zero, or has an exponent beyond ±1000.
  */
 export function canonicalDecimal(value: string, field: string): string {
   const match = typeof value === "string" ? DECIMAL.exec(value) : null;
@@ -81,6 +84,9 @@ export function canonicalDecimal(value: string, field: string): string {
     throw new NonCanonicalDecimalError(field, value);
   }
 
+  // Bound the exponent before anything else looks at the value, so a zero
+  // mantissa ("0e999999999") cannot slip a huge exponent past the check, and
+  // the bound is ±MAX_EXPONENT inclusive whatever the digits are.
   let exponent = 0;
   if (expText !== undefined) {
     const negative = expText[0] === "-";

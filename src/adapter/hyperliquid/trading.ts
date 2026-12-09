@@ -811,6 +811,9 @@ export class HIP4TradingAdapter implements PredictionTradingAdapter {
 
     try {
       const sorted = sortUserOutcomeAction(action);
+      if (userOutcomeAmount(sorted) === "0") {
+        return { success: false, error: "Outcome amount must be above zero" };
+      }
       const nonce = Date.now();
       this.client.log("debug", "userOutcome action wire", sorted);
       const signature = await signL1Action({
@@ -908,4 +911,12 @@ export class HIP4TradingAdapter implements PredictionTradingAdapter {
       return { success: false, error: message };
     }
   }
+}
+
+/** The canonical amount of a sorted userOutcome action; null means "max". */
+function userOutcomeAmount(action: HLUserOutcomeAction): string | null {
+  if ("splitOutcome" in action) return action.splitOutcome.amount;
+  if ("mergeOutcome" in action) return action.mergeOutcome.amount;
+  if ("mergeQuestion" in action) return action.mergeQuestion.amount;
+  return action.negateOutcome.amount;
 }

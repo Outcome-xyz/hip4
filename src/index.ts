@@ -103,6 +103,7 @@ export {
   AGENT_DOMAIN,
   AGENT_TYPES,
   bytesToHex,
+  canonicalDecimal,
   createL1ActionHash,
   HIP4Auth,
   HIP4TradingAdapter,

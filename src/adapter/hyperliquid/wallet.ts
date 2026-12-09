@@ -23,6 +23,7 @@ import {
   HYPE_USDC_SPOT_INDEX_MAINNET,
   HYPE_USDC_SPOT_INDEX_TESTNET,
 } from "./hype-spot-mark-px";
+import { canonicalDecimal, NonCanonicalDecimalError } from "./decimal";
 import { formatPrice } from "./pricing";
 import {
   SEND_ASSET_TYPES,
@@ -268,7 +269,9 @@ export class HIP4WalletAdapter {
     const spotIndex = this.client.testnet
       ? HYPE_USDC_SPOT_INDEX_TESTNET
       : HYPE_USDC_SPOT_INDEX_MAINNET;
-    const sz = toDecimal(amount).toFixed(2, Decimal.ROUND_DOWN);
+    const size = spotOrderSize(amount);
+    if ("error" in size) return { success: false, error: size.error };
+    const sz = toDecimal(size.size).toFixed(2, Decimal.ROUND_DOWN);
     return this.executeSpotOrder(true, sz, spotIndex);
   }
 
@@ -278,7 +281,9 @@ export class HIP4WalletAdapter {
       : HYPE_USDC_SPOT_INDEX_MAINNET;
     // HYPE szDecimals=2 -- HL rejects sizes with more than 2 decimal places.
     // Floor (not round) so we never exceed the caller's balance on a sell.
-    const sz = toDecimal(amount).toFixed(2, Decimal.ROUND_DOWN);
+    const size = spotOrderSize(amount);
+    if ("error" in size) return { success: false, error: size.error };
+    const sz = toDecimal(size.size).toFixed(2, Decimal.ROUND_DOWN);
     return this.executeSpotOrder(false, sz, spotIndex);
   }
 
@@ -479,6 +484,10 @@ export class HIP4WalletAdapter {
         error: "Not authenticated. Call auth.initAuth() first.",
       };
     }
+
+    const size = spotOrderSize(amount);
+    if ("error" in size) return { success: false, error: size.error };
+    amount = size.size;
 
     try {
       const resolvedSpotIndex =
@@ -719,4 +728,20 @@ export class HIP4WalletAdapter {
       return { success: false, error: message };
     }
   }
+}
+
+/**
+ * The caller's spot order size in canonical wire form, or why it is refused:
+ * not a non-negative decimal number, or zero (the exchange refuses both).
+ */
+function spotOrderSize(amount: string): { size: string } | { error: string } {
+  let size: string;
+  try {
+    size = canonicalDecimal(amount, "size");
+  } catch (err: unknown) {
+    if (err instanceof NonCanonicalDecimalError) return { error: err.message };
+    throw err;
+  }
+  if (size === "0") return { error: "Order size must be above zero" };
+  return { size };
 }

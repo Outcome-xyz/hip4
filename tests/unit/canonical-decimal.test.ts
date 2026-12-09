@@ -21,17 +21,23 @@ import {
   stripZeros,
 } from "../../src/adapter/hyperliquid/pricing";
 import {
+  bytesToHex,
+  createL1ActionHash,
   sortBatchModifyAction,
   sortModifyAction,
   sortOrderAction,
   sortUserOutcomeAction,
 } from "../../src/adapter/hyperliquid/signing";
 import { HIP4TradingAdapter } from "../../src/adapter/hyperliquid/trading";
+import { HIP4WalletAdapter } from "../../src/adapter/hyperliquid/wallet";
 import type {
   HIP4Signer,
   HLOrderWire,
 } from "../../src/adapter/hyperliquid/types";
 import { NonCanonicalDecimalError as PublicError } from "../../src/index";
+
+/** Pinned hash of an order with p "0.5" and s "11.5"; changes only if the wire changes. */
+const GOLDEN_ORDER_HASH = "0xb375c77a245133b6115a9c2d0ddb43b054585733549cbf2abc560c14874c6fd0";
 
 const CANONICAL = /^(0|[1-9]\d*)(\.\d*[1-9])?$/;
 
@@ -479,5 +485,209 @@ describe("HIP4TradingAdapter size and price strings", () => {
       -1,
     );
     expect(call![0].order.s).toBe("20");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Review follow-up
+// ---------------------------------------------------------------------------
+
+describe("canonicalDecimal exponent guard", () => {
+  it("accepts an exponent of 1000 and refuses 1001", () => {
+    expect(canonicalDecimal("1e1000", "size")).toBe("1" + "0".repeat(1000));
+    expect(canonicalDecimal("1e-1000", "size")).toBe(
+      "0." + "0".repeat(999) + "1",
+    );
+    expect(() => canonicalDecimal("1e1001", "size")).toThrow(
+      NonCanonicalDecimalError,
+    );
+    expect(() => canonicalDecimal("1e-1001", "size")).toThrow(
+      NonCanonicalDecimalError,
+    );
+  });
+
+  it("checks the exponent bound before the value, so a zero mantissa does not bypass it", () => {
+    expect(() => canonicalDecimal("0e999999999", "size")).toThrow(
+      NonCanonicalDecimalError,
+    );
+    expect(canonicalDecimal("-0e5", "size")).toBe("0");
+    expect(canonicalDecimal("0e1000", "size")).toBe("0");
+  });
+
+  it("is exported from the package entry point", async () => {
+    const root = await import("../../src/index");
+    expect(root.canonicalDecimal).toBe(canonicalDecimal);
+  });
+});
+
+describe("a normalised input signs identically to its canonical form", () => {
+  it("size '0011.50' hashes the same as '11.5'", () => {
+    const hash = (s: string) =>
+      bytesToHex(
+        createL1ActionHash({
+          action: sortOrderAction(orderAction([wire({ s, p: ".5" })])),
+          nonce: 1_700_000_000_000,
+        }),
+      );
+    const canonical = hash("11.5");
+    expect(hash("0011.50")).toBe(canonical);
+    expect(hash("+1.15e1")).toBe(canonical);
+    expect(canonical).toBe(GOLDEN_ORDER_HASH);
+  });
+});
+
+describe("HIP4TradingAdapter edge cases", () => {
+  let client: HIP4Client;
+  let adapter: HIP4TradingAdapter;
+
+  beforeEach(async () => {
+    client = createMockClient();
+    const auth = new HIP4Auth();
+    adapter = new HIP4TradingAdapter(client, auth);
+    await auth.initAuth("0xUSER", createMockSigner());
+  });
+
+  it("refuses a limit order with no price", async () => {
+    const res = await adapter.placeOrder({
+      marketId: "1758",
+      outcome: "Yes",
+      side: "buy",
+      type: "limit",
+      amount: "20",
+      skipMinNotionalCheck: true,
+    });
+    expect(res.success).toBe(false);
+    expect(res.error).toMatch(/price must be above zero/);
+    expect(client.placeOrder).not.toHaveBeenCalled();
+  });
+
+  it("ignores a garbage price on a market order", async () => {
+    const res = await adapter.placeOrder({
+      marketId: "1758",
+      outcome: "Yes",
+      side: "buy",
+      type: "market",
+      price: "not a price",
+      amount: "20",
+    });
+    expect(res.success).toBe(true);
+    const call = (client.placeOrder as ReturnType<typeof vi.fn>).mock.calls.at(
+      -1,
+    );
+    expect(call![0].orders[0].p).toBe("0.99999");
+  });
+
+  it("resolves (does not reject) with a failed result for a garbage size", async () => {
+    await expect(
+      adapter.placeOrder({
+        marketId: "1758",
+        outcome: "Yes",
+        side: "buy",
+        type: "limit",
+        price: "0.5",
+        amount: "1,5",
+      }),
+    ).resolves.toMatchObject({ success: false });
+  });
+});
+
+describe("userOutcome methods", () => {
+  let client: HIP4Client;
+  let adapter: HIP4TradingAdapter;
+
+  beforeEach(async () => {
+    client = {
+      testnet: true,
+      submitUserSignedAction: vi.fn().mockResolvedValue({ status: "ok" }),
+      log: vi.fn(),
+    } as unknown as HIP4Client;
+    const auth = new HIP4Auth();
+    adapter = new HIP4TradingAdapter(client, auth);
+    await auth.initAuth("0xUSER", createMockSigner());
+  });
+
+  it("refuses a bad amount with a failed result", async () => {
+    const res = await adapter.splitOutcome({ outcome: 1, amount: "1,5" });
+    expect(res.success).toBe(false);
+    expect(res.error).toMatch(/amount/);
+    expect(client.submitUserSignedAction).not.toHaveBeenCalled();
+  });
+
+  it.each(["0", "-0", "0.00"])("refuses a zero amount %j", async (amount) => {
+    const res = await adapter.splitOutcome({ outcome: 1, amount });
+    expect(res.success).toBe(false);
+    expect(res.error).toMatch(/amount must be above zero/);
+    expect(client.submitUserSignedAction).not.toHaveBeenCalled();
+  });
+
+  it("sends a normalised amount", async () => {
+    const res = await adapter.splitOutcome({ outcome: 1, amount: "005.50" });
+    expect(res.success).toBe(true);
+    const call = (
+      client.submitUserSignedAction as ReturnType<typeof vi.fn>
+    ).mock.calls.at(-1);
+    expect(call![0].splitOutcome.amount).toBe("5.5");
+  });
+
+  it("still sends a null (max) merge amount", async () => {
+    const res = await adapter.mergeOutcome({ outcome: 1, amount: null });
+    expect(res.success).toBe(true);
+  });
+});
+
+describe("HIP4WalletAdapter spot orders", () => {
+  function walletWith() {
+    const client = {
+      testnet: true,
+      fetchSpotAssetCtx: vi
+        .fn()
+        .mockResolvedValue({ markPx: "1.0", midPx: "1.0" }),
+      placeOrder: vi.fn().mockResolvedValue({
+        status: "ok",
+        response: {
+          type: "order",
+          data: { statuses: [{ filled: { totalSz: "10", avgPx: "1", oid: 1 } }] },
+        },
+      }),
+    } as unknown as HIP4Client;
+    const signer = createMockSigner();
+    const auth = { getSigner: () => signer } as unknown as HIP4Auth;
+    return { client, wallet: new HIP4WalletAdapter(client, auth) };
+  }
+
+  const methods = ["buyUsdh", "sellUsdh", "buyHype", "sellHype"] as const;
+
+  describe.each(methods.map((m) => [m]))("%s", (method) => {
+    it.each(["", " 10", "1,5", "abc", "-10"])(
+      "refuses amount %j with a failed result",
+      async (amount) => {
+        const { client, wallet } = walletWith();
+        const res = await wallet[method](amount);
+        expect(res.success).toBe(false);
+        expect(res.error).toMatch(/size/);
+        expect(client.placeOrder).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(["0", "-0", "0.000"])(
+      "refuses a zero amount %j",
+      async (amount) => {
+        const { client, wallet } = walletWith();
+        const res = await wallet[method](amount);
+        expect(res.success).toBe(false);
+        expect(res.error).toMatch(/size must be above zero/);
+        expect(client.placeOrder).not.toHaveBeenCalled();
+      },
+    );
+
+    it("sends a normalised amount", async () => {
+      const { client, wallet } = walletWith();
+      const res = await wallet[method]("0010.50");
+      expect(res.success).toBe(true);
+      const call = (client.placeOrder as ReturnType<typeof vi.fn>).mock.calls.at(
+        -1,
+      );
+      expect(call![0].orders[0].s).toBe("10.5");
+    });
   });
 });
