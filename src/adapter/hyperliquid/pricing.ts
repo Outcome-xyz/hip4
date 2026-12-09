@@ -13,6 +13,7 @@
 import { toDecimal, toNum, div, mul, pow, abs } from "../../lib/precision/primitives";
 import { clamp, ceilToStep } from "../../lib/precision/primitives";
 import { formatSigFig, fixed } from "../../lib/precision/io";
+import { canonicalDecimal } from "./decimal";
 
 // Minimum order notional in USD, enforced by the exchange on HIP-4 outcome
 // orders. Reduced from $10 to $1 by the Hyperliquid network upgrade; consumers
@@ -67,7 +68,8 @@ export function formatOutcomePrice(price: number | string): string {
   const rounded = d.lt(1)
     ? d.toFixed(OUTCOME_PRICE_DECIMALS)
     : d.toSignificantDigits(5).toString();
-  return stripZeros(rounded);
+  // toString() switches to exponent notation for large values ("1e+21").
+  return canonicalDecimal(rounded, "price");
 }
 
 export function stripZeros(s: string): string {
@@ -75,9 +77,8 @@ export function stripZeros(s: string): string {
   // A loop, not /\.?0+$/, which takes quadratic time on long runs of zeros.
   let end = s.length;
   while (end > 0 && s[end - 1] === "0") end--;
-  if (end === s.length) return s;
   if (s[end - 1] === ".") end--;
-  return s.slice(0, end);
+  return end === s.length ? s : s.slice(0, end);
 }
 
 // ---------------------------------------------------------------------------

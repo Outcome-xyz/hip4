@@ -22,6 +22,7 @@ export {
   sideAssetId,
   sideCoin,
 } from "./hyperliquid/client";
+export { NonCanonicalDecimalError } from "./hyperliquid/decimal";
 export { HIP4EventAdapter } from "./hyperliquid/events";
 export type { QuestionIndex } from "./hyperliquid/market-classification";
 export {

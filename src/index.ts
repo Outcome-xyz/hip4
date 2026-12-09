@@ -108,6 +108,7 @@ export {
   HIP4TradingAdapter,
   HIP4WalletAdapter,
   HLApiError,
+  NonCanonicalDecimalError,
   isUsdClassTransferRequired,
   MAX_SUB_BUILDERS,
   MIN_NOTIONAL,
