@@ -24,6 +24,7 @@ import type {
   HLSignature,
   HLUserOutcomeAction,
 } from "./types";
+import { canonicalDecimal } from "./decimal";
 import { normalizeSignature } from "./types";
 
 // ---------------------------------------------------------------------------
@@ -406,27 +407,19 @@ function hexToBytes(hex: string): Uint8Array {
 // ---------------------------------------------------------------------------
 
 /**
- * Strip trailing zeros from a decimal string.
- * "0.5000" → "0.5", "10.00" → "10", "3" → "3" (no-op if no decimal point).
- * Matches @nktkas/hyperliquid formatDecimal behavior.
- */
-function formatDecimal(numStr: string): string {
-  // Handle scientific notation (e.g. "1e-5" → "0.00001")
-  if (numStr.includes("e") || numStr.includes("E")) {
-    numStr = Number(numStr).toFixed(20);
-  }
-  if (!numStr.includes(".")) return numStr;
-  const [intPart, fracPart] = numStr.split(".");
-  const trimmed = fracPart.replace(/0+$/, "");
-  return trimmed ? `${intPart}.${trimmed}` : intPart;
-}
-
-/**
  * Sort an order action into canonical key order for MessagePack encoding.
  * Key order: type, orders, grouping, builder?
  * Builder key order: b, f, s?; sub-builder key order: b, s
  * Order wire key order: a, b, p, s, r, t, c?
  * Trigger type key order: isMarket, triggerPx, tpsl
+ *
+ * Every `p`, `s` and `triggerPx` is rewritten into the canonical decimal form
+ * the exchange requires ("0011.50" -> "11.5", ".5" -> "0.5", "+5" -> "5",
+ * "1e21" -> plain digits, "-0" -> "0"). Zero is canonical and passes; the
+ * adapters refuse zero sizes and prices before they get here.
+ * @throws {NonCanonicalDecimalError} if one of them is not a decimal number
+ *   (empty, whitespace, a comma, more than one ".", NaN, Infinity) or is
+ *   negative and not zero.
  */
 export function sortOrderAction(
   action: HLOrderAction & { builder?: HLBuilderWire },
@@ -438,7 +431,7 @@ export function sortOrderAction(
       t = {
         trigger: {
           isMarket: t.trigger.isMarket,
-          triggerPx: formatDecimal(t.trigger.triggerPx),
+          triggerPx: canonicalDecimal(t.trigger.triggerPx, "triggerPx"),
           tpsl: t.trigger.tpsl,
         },
       };
@@ -447,8 +440,8 @@ export function sortOrderAction(
     const wire: Record<string, unknown> = {
       a: o.a,
       b: o.b,
-      p: formatDecimal(o.p),
-      s: formatDecimal(o.s),
+      p: canonicalDecimal(o.p, "price"),
+      s: canonicalDecimal(o.s, "size"),
       r: o.r,
       t: t,
     };
@@ -511,7 +504,7 @@ function sortOrderWire(o: HLOrderWire): HLOrderWire {
     t = {
       trigger: {
         isMarket: t.trigger.isMarket,
-        triggerPx: formatDecimal(t.trigger.triggerPx),
+        triggerPx: canonicalDecimal(t.trigger.triggerPx, "triggerPx"),
         tpsl: t.trigger.tpsl,
       },
     };
@@ -519,8 +512,8 @@ function sortOrderWire(o: HLOrderWire): HLOrderWire {
   const wire: Record<string, unknown> = {
     a: o.a,
     b: o.b,
-    p: formatDecimal(o.p),
-    s: formatDecimal(o.s),
+    p: canonicalDecimal(o.p, "price"),
+    s: canonicalDecimal(o.s, "size"),
     r: o.r,
     t: t,
   };
@@ -533,7 +526,9 @@ function sortOrderWire(o: HLOrderWire): HLOrderWire {
 /**
  * Sort a modify action into canonical key order.
  * Key order: type, oid, order
- * Inner order wire uses the same canonical order as place-order.
+ * Inner order wire uses the same canonical order and the same decimal
+ * rewriting as sortOrderAction.
+ * @throws {NonCanonicalDecimalError} as sortOrderAction does.
  */
 export function sortModifyAction(action: HLModifyAction): HLModifyAction {
   return {
@@ -546,6 +541,8 @@ export function sortModifyAction(action: HLModifyAction): HLModifyAction {
 /**
  * Sort a batchModify action into canonical key order.
  * Key order: type, modifies. Each modify entry uses key order: oid, order.
+ * Each order wire gets the same decimal rewriting as sortOrderAction.
+ * @throws {NonCanonicalDecimalError} as sortOrderAction does.
  */
 export function sortBatchModifyAction(
   action: HLBatchModifyAction,
@@ -567,9 +564,11 @@ export function sortBatchModifyAction(
  *   mergeQuestion:   question, amount
  *   negateQuestion:  question, outcome, amount
  *
- * `amount` is run through formatDecimal so trailing zeros do not desync the
- * client signature from HL's server-side hash. `null` is preserved (encodes
- * as msgpack 0xc0 / "max amount").
+ * `amount` is rewritten by canonicalDecimal so trailing zeros do not desync
+ * the client signature from HL's server-side hash ("-0" becomes "0"). Text
+ * that is not a decimal number, or is negative and not zero, throws
+ * NonCanonicalDecimalError. `null` is preserved (encodes as msgpack 0xc0 /
+ * "max amount").
  */
 export function sortUserOutcomeAction(
   action: HLUserOutcomeAction,
@@ -578,7 +577,7 @@ export function sortUserOutcomeAction(
     const { outcome, amount } = action.splitOutcome;
     return {
       type: "userOutcome",
-      splitOutcome: { outcome, amount: formatDecimal(amount) },
+      splitOutcome: { outcome, amount: canonicalDecimal(amount, "amount") },
     };
   }
   if ("mergeOutcome" in action) {
@@ -587,7 +586,7 @@ export function sortUserOutcomeAction(
       type: "userOutcome",
       mergeOutcome: {
         outcome,
-        amount: amount === null ? null : formatDecimal(amount),
+        amount: amount === null ? null : canonicalDecimal(amount, "amount"),
       },
     };
   }
@@ -597,14 +596,18 @@ export function sortUserOutcomeAction(
       type: "userOutcome",
       mergeQuestion: {
         question,
-        amount: amount === null ? null : formatDecimal(amount),
+        amount: amount === null ? null : canonicalDecimal(amount, "amount"),
       },
     };
   }
   const { question, outcome, amount } = action.negateOutcome;
   return {
     type: "userOutcome",
-    negateOutcome: { question, outcome, amount: formatDecimal(amount) },
+    negateOutcome: {
+      question,
+      outcome,
+      amount: canonicalDecimal(amount, "amount"),
+    },
   };
 }
 

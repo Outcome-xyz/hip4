@@ -28,12 +28,8 @@ import type { PredictionTradingAdapter, WalletActionResult } from "../types";
 import type { HIP4Auth } from "./auth";
 import type { HIP4Client } from "./client";
 import { sideAssetId } from "./client";
-import {
-  formatOutcomePrice,
-  getMinShares,
-  MIN_NOTIONAL,
-  stripZeros,
-} from "./pricing";
+import { canonicalDecimal, NonCanonicalDecimalError } from "./decimal";
+import { formatOutcomePrice, getMinShares, MIN_NOTIONAL } from "./pricing";
 import {
   signL1Action,
   sortCancelAction,
@@ -289,7 +285,23 @@ export class HIP4TradingAdapter implements PredictionTradingAdapter {
   ): { wire: HLOrderWire } | { error: string } {
     const assetId = resolveAssetId(params.marketId, params.outcome);
     const isBuy = params.side === "buy";
-    const amount = stripZeros(params.amount);
+    // The caller's text goes on the wire, so it must already be in the
+    // canonical form the exchange accepts. Refuse anything that is not a
+    // decimal number here, so it fails on this order and is never signed.
+    let amount: string;
+    let limitPrice: string | undefined;
+    try {
+      amount = canonicalDecimal(params.amount, "size");
+      if (params.type !== "market" && params.price !== undefined) {
+        limitPrice = canonicalDecimal(params.price, "price");
+      }
+    } catch (err: unknown) {
+      if (err instanceof NonCanonicalDecimalError) return { error: err.message };
+      throw err;
+    }
+    if (amount === "0") {
+      return { error: "Order size must be above zero" };
+    }
 
     let price: string;
     if (params.type === "market") {
@@ -300,7 +312,7 @@ export class HIP4TradingAdapter implements PredictionTradingAdapter {
         `Market order: side=${isBuy ? "buy" : "sell"}, price=${price} (FrontendMarket best-execution)`,
       );
     } else {
-      price = formatOutcomePrice(params.price ?? "0");
+      price = formatOutcomePrice(limitPrice ?? "0");
       this.client.log("debug", `Limit order: price=${price}`);
 
       const numericSize = toDecimal(amount);
@@ -333,6 +345,12 @@ export class HIP4TradingAdapter implements PredictionTradingAdapter {
         return {
           error: `Notional $${fixed(effectiveNotional, 2)} below minimum $${this._minOrderNotional}`,
         };
+      }
+
+      // The exchange refuses a zero price. Catch it here when the notional
+      // check is skipped or the price rounds to zero on the 5-decimal grid.
+      if (price === "0") {
+        return { error: "Order price must be above zero" };
       }
     }
 
@@ -793,6 +811,9 @@ export class HIP4TradingAdapter implements PredictionTradingAdapter {
 
     try {
       const sorted = sortUserOutcomeAction(action);
+      if (userOutcomeAmount(sorted) === "0") {
+        return { success: false, error: "Outcome amount must be above zero" };
+      }
       const nonce = Date.now();
       this.client.log("debug", "userOutcome action wire", sorted);
       const signature = await signL1Action({
@@ -890,4 +911,12 @@ export class HIP4TradingAdapter implements PredictionTradingAdapter {
       return { success: false, error: message };
     }
   }
+}
+
+/** The canonical amount of a sorted userOutcome action; null means "max". */
+function userOutcomeAmount(action: HLUserOutcomeAction): string | null {
+  if ("splitOutcome" in action) return action.splitOutcome.amount;
+  if ("mergeOutcome" in action) return action.mergeOutcome.amount;
+  if ("mergeQuestion" in action) return action.mergeQuestion.amount;
+  return action.negateOutcome.amount;
 }

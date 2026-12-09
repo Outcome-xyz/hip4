@@ -144,8 +144,8 @@ describe("stripZeros", () => {
     expect(stripZeros("100")).toBe("100");
   });
 
-  it("keeps a trailing dot that has no zeros after it", () => {
-    expect(stripZeros("1.")).toBe("1.");
+  it("drops a trailing dot whether or not zeros follow it", () => {
+    expect(stripZeros("1.")).toBe("1");
     expect(stripZeros("0.000")).toBe("0");
   });
 
