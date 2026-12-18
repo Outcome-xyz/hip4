@@ -62,6 +62,11 @@ export interface PredictionOrderResult {
   orderId?: string;
   status?: string;
   shares?: string;
+  /**
+   * Average fill price of the filled part, as Hyperliquid returns it.
+   * Absent when nothing filled (resting or error).
+   */
+  avgPx?: string;
   error?: string;
   /**
    * Hyperliquid's own message when the exchange rejects the whole request,

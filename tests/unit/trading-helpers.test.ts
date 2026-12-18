@@ -439,6 +439,88 @@ describe("interpretStatus (via placeOrder result)", () => {
     expect(result.success).toBe(true); // no error field → success
     expect(result.status).toBe("unknown");
   });
+
+  it("filled → returns avgPx", async () => {
+    const result = await placeWithStatus({
+      filled: { totalSz: "10", avgPx: "0.512", oid: 42 },
+    });
+    expect(result.avgPx).toBe("0.512");
+  });
+
+  it("resting → no avgPx", async () => {
+    const result = await placeWithStatus({ resting: { oid: 99 } });
+    expect(result.avgPx).toBeUndefined();
+  });
+
+  it("error → no avgPx", async () => {
+    const result = await placeWithStatus({ error: "Insufficient margin" });
+    expect(result.avgPx).toBeUndefined();
+  });
+
+  it("placeOrders → avgPx index-matched per result", async () => {
+    const client = createMockClient({
+      placeOrder: vi.fn().mockResolvedValue({
+        status: "ok",
+        response: {
+          type: "order",
+          data: {
+            statuses: [
+              { filled: { totalSz: "10", avgPx: "0.51", oid: 1 } },
+              { resting: { oid: 2 } },
+              { filled: { totalSz: "20", avgPx: "0.62", oid: 3 } },
+            ],
+          },
+        },
+      } satisfies HLExchangeResponse),
+    });
+    const auth = new HIP4Auth();
+    const adapter = new HIP4TradingAdapter(client, auth);
+    await setupAuth(auth);
+
+    const order = {
+      marketId: "1758",
+      outcome: "Yes",
+      side: "buy",
+      type: "limit",
+      price: "0.5",
+      amount: "20",
+    } as const;
+    const batch = await adapter.placeOrders([order, order, order]);
+    expect(batch.results.map((r) => r.avgPx)).toEqual([
+      "0.51",
+      undefined,
+      "0.62",
+    ]);
+  });
+
+  it("modifyOrder filled → returns avgPx", async () => {
+    const client = createMockClient({
+      modifyOrder: vi.fn().mockResolvedValue({
+        status: "ok",
+        response: {
+          type: "order",
+          data: {
+            statuses: [{ filled: { totalSz: "20", avgPx: "0.53", oid: 7 } }],
+          },
+        },
+      } satisfies HLExchangeResponse),
+    });
+    const auth = new HIP4Auth();
+    const adapter = new HIP4TradingAdapter(client, auth);
+    await setupAuth(auth);
+
+    const result = await adapter.modifyOrder({
+      orderId: "7",
+      marketId: "1758",
+      outcome: "Yes",
+      side: "buy",
+      type: "limit",
+      price: "0.5",
+      amount: "20",
+    });
+    expect(result.success).toBe(true);
+    expect(result.avgPx).toBe("0.53");
+  });
 });
 
 // ---------------------------------------------------------------------------
