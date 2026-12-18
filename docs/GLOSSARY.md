@@ -212,7 +212,7 @@ The SDK implements two EIP-712 signing flows. Both produce `HLSignature` objects
 
 **PredictionOrderParams** - Parameters for placing an order. Fields: `marketId`, `outcome`, `side` (`"buy"` or `"sell"`), `type` (`"market"` or `"limit"`), optional `price` (required for limit), `amount`, optional `timeInForce`, optional `expiration`. (`src/types/trading.ts`: `PredictionOrderParams`)
 
-**PredictionOrderResult** - The result of an order placement. Fields: `success` (boolean), optional `orderId`, `status`, `shares` (filled size), `error`. (`src/types/trading.ts`: `PredictionOrderResult`)
+**PredictionOrderResult** - The result of an order placement. Fields: `success` (boolean), optional `orderId`, `status`, `shares` (filled size), `avgPx` (average fill price, only when `status` is `"filled"`), `error`, `raw` (Hyperliquid's message when it rejects the whole request). (`src/types/trading.ts`: `PredictionOrderResult`)
 
 **PredictionOutcome** - One tradeable side of a prediction market. Fields: `name` (e.g., "Yes", "No"), `tokenId` (side coin like `#5160`), `price` (current mid price). Mapped from `HLSideSpec`. (`src/types/event.ts`: `PredictionOutcome`)
 
