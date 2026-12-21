@@ -313,8 +313,9 @@ export class HIP4TradingAdapter implements PredictionTradingAdapter {
       return { error: "Order size must be above zero" };
     }
 
+    // null and undefined both mean "no cloid": no `c` key is sent.
     let cloid: string | undefined;
-    if (params.cloid !== undefined) {
+    if (params.cloid !== undefined && params.cloid !== null) {
       // Check the type first: RegExp.test stringifies its input, so an array
       // holding a valid id would pass and then throw on toLowerCase.
       if (typeof params.cloid !== "string" || !CLOID_RE.test(params.cloid)) {
@@ -679,6 +680,18 @@ export class HIP4TradingAdapter implements PredictionTradingAdapter {
       return {
         success: false,
         error: "Not authenticated. Call auth.initAuth() first.",
+      };
+    }
+
+    // Only a real boolean is accepted: a truthy non-boolean from an untyped
+    // caller would otherwise be dropped and the modify sent without the flag.
+    if (
+      params.alwaysPlace !== undefined &&
+      typeof params.alwaysPlace !== "boolean"
+    ) {
+      return {
+        success: false,
+        error: `Invalid alwaysPlace "${String(params.alwaysPlace)}": expected true or false`,
       };
     }
 

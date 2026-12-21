@@ -58,10 +58,10 @@ export interface PredictionOrderParams {
    * Hyperliquid client order id, sent as `c` on the order wire (last key,
    * after `t`). Must be `0x` followed by exactly 32 hex characters (128
    * bits); it is lowercased before signing. The layout of the id is up to
-   * the caller. When omitted, no `c` key is sent and the signed action is
-   * unchanged. An invalid value fails this order before anything is signed.
+   * the caller. When omitted or `null`, no `c` key is sent and the signed
+   * action is unchanged. An invalid value fails this order before anything is signed.
    */
-  cloid?: string;
+  cloid?: string | null;
 }
 
 /** Result returned by placeOrder. Never throws. Check success/error fields. */
@@ -141,14 +141,18 @@ export interface PredictionModifyParams {
    * Risk: if the original order filled just before the modify arrived, the
    * new order is still placed, so the user can end up trading more than
    * intended.
+   *
+   * `true` sends the flag; `false` or omitted sends no `a` key. Any other
+   * value (for example `1` or `"true"` from an untyped caller) fails the
+   * modify before anything is signed.
    */
   alwaysPlace?: boolean;
   /**
    * Hyperliquid client order id, sent as `c` on the order wire (last key,
    * after `t`). Must be `0x` followed by exactly 32 hex characters (128
    * bits); it is lowercased before signing. The layout of the id is up to
-   * the caller. When omitted, no `c` key is sent and the signed action is
-   * unchanged. An invalid value fails the modify before anything is signed.
+   * the caller. When omitted or `null`, no `c` key is sent and the signed
+   * action is unchanged. An invalid value fails the modify before anything is signed.
    */
-  cloid?: string;
+  cloid?: string | null;
 }
