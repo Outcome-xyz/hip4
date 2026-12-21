@@ -161,12 +161,16 @@ function resolveAssetId(marketId: string, outcome: string): number {
 
 function interpretStatus(
   status: HLOrderStatus,
-): Pick<PredictionOrderResult, "orderId" | "status" | "shares" | "error"> {
+): Pick<
+  PredictionOrderResult,
+  "orderId" | "status" | "shares" | "avgPx" | "error"
+> {
   if ("filled" in status) {
     return {
       orderId: String(status.filled.oid),
       status: "filled",
       shares: status.filled.totalSz,
+      avgPx: status.filled.avgPx,
     };
   }
   if ("resting" in status) {
