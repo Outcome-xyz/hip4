@@ -112,6 +112,21 @@ export function formatPredictionPrice(price: number): string {
  */
 const CLOID_RE = /^0x[0-9a-fA-F]{32}$/;
 
+/**
+ * Parse an exchange order id. Only a plain non-negative decimal integer
+ * string (or number) within the safe integer range is accepted; anything
+ * else (a cloid, "123abc", "1e5", "-1", spaces) returns undefined rather
+ * than being read as a different oid.
+ */
+function parseOid(orderId: unknown): number | undefined {
+  if (typeof orderId === "number") {
+    return Number.isSafeInteger(orderId) && orderId >= 0 ? orderId : undefined;
+  }
+  if (typeof orderId !== "string" || !/^\d+$/.test(orderId)) return undefined;
+  const oid = Number(orderId);
+  return Number.isSafeInteger(oid) ? oid : undefined;
+}
+
 function mapTif(
   type: PredictionOrderParams["type"],
   tif?: PredictionOrderParams["timeInForce"],
@@ -651,7 +666,11 @@ export class HIP4TradingAdapter implements PredictionTradingAdapter {
       const assetId = p.outcome
         ? resolveAssetId(p.marketId, p.outcome)
         : sideAssetId(parseInt(p.marketId, 10), 0);
-      return { a: assetId, o: parseInt(p.orderId, 10) };
+      const oid = parseOid(p.orderId);
+      if (oid === undefined) {
+        throw new Error(`Invalid orderId "${String(p.orderId)}"`);
+      }
+      return { a: assetId, o: oid };
     });
 
     const action: HLCancelAction = {
@@ -714,9 +733,12 @@ export class HIP4TradingAdapter implements PredictionTradingAdapter {
       return { success: false, error: wireResult.error };
     }
 
-    const oid = parseInt(params.orderId, 10);
-    if (!Number.isFinite(oid)) {
-      return { success: false, error: `Invalid orderId "${params.orderId}"` };
+    const oid = parseOid(params.orderId);
+    if (oid === undefined) {
+      return {
+        success: false,
+        error: `Invalid orderId "${String(params.orderId)}": expected the exchange oid as a decimal integer`,
+      };
     }
 
     // `a` (always_place) is set only when true: HL rejects actions hashed
