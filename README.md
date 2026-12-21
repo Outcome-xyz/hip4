@@ -192,7 +192,7 @@ const hip4 = createHIP4Adapter({
 Per-order builder address, fee, and sub-builders can be passed on `placeOrder` and `placeOrders`. Omitted fields use the adapter config. Repeating the adapter builder address, in any case, still uses its sub-builders. A different address with no `subBuilders` sends no `s`. An explicit `subBuilders` list, including `[]`, is sent as given.
 `placeOrders` signs one builder for the whole action. An invalid builder, or orders that resolve to different builders, submits nothing.
 
-An optional `cloid` (Hyperliquid client order id) can be passed on `placeOrder`, each `placeOrders` entry, and `modifyOrder`. It must be `0x` followed by 32 hex characters and is lowercased; it is sent as `c`, the last key of the order wire. An invalid `cloid` fails that order (or that batch entry) before signing. Without it, or with `null`, no `c` key is sent. `alwaysPlace` on `modifyOrder` must be a boolean: `true` sends `a: true`, `false` or omitted sends nothing, any other value fails the modify before signing.
+An optional `cloid` (Hyperliquid client order id) can be passed on `placeOrder`, each `placeOrders` entry, and `modifyOrder`. It must be `0x` followed by 32 hex characters and is lowercased; it is sent as `c`, the last key of the order wire. An invalid `cloid` fails that order (or that batch entry) before signing. Without it, or with `null`, no `c` key is sent. `alwaysPlace` on `modifyOrder` must be a boolean: `true` sends `a: true`, `false`, `null` or omitted sends nothing, any other value fails the modify before signing.
 
 `minOrderNotional` can only raise the effective floor above the protocol minimum, never lower it - the
 constructor throws if you pass a value below `MIN_NOTIONAL`. Pass `skipMinNotionalCheck: true` on an

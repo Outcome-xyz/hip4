@@ -316,7 +316,7 @@ describe("null cloid means no cloid", () => {
 });
 
 describe("alwaysPlace must be a boolean", () => {
-  it.each([1, "true", "false", 0, null, {}] as unknown as boolean[])(
+  it.each([1, "true", "false", 0, {}] as unknown as boolean[])(
     "reports alwaysPlace=%j as invalid and signs nothing",
     async (alwaysPlace) => {
       const { adapter, modifyOrder } = await setup();
@@ -327,10 +327,11 @@ describe("alwaysPlace must be a boolean", () => {
     },
   );
 
-  it("false and undefined omit a; true sends it", async () => {
+  it("false, undefined and null omit a; true sends it", async () => {
     for (const [alwaysPlace, keys] of [
       [false, ["type", "oid", "order"]],
       [undefined, ["type", "oid", "order"]],
+      [null as unknown as boolean, ["type", "oid", "order"]],
       [true, ["type", "oid", "order", "a"]],
     ] as const) {
       const { adapter, modifyOrder } = await setup();

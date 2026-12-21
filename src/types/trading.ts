@@ -142,11 +142,11 @@ export interface PredictionModifyParams {
    * new order is still placed, so the user can end up trading more than
    * intended.
    *
-   * `true` sends the flag; `false` or omitted sends no `a` key. Any other
+   * `true` sends the flag; `false`, `null` or omitted sends no `a` key. Any other
    * value (for example `1` or `"true"` from an untyped caller) fails the
    * modify before anything is signed.
    */
-  alwaysPlace?: boolean;
+  alwaysPlace?: boolean | null;
   /**
    * Hyperliquid client order id, sent as `c` on the order wire (last key,
    * after `t`). Must be `0x` followed by exactly 32 hex characters (128

@@ -685,8 +685,10 @@ export class HIP4TradingAdapter implements PredictionTradingAdapter {
 
     // Only a real boolean is accepted: a truthy non-boolean from an untyped
     // caller would otherwise be dropped and the modify sent without the flag.
+    // null is treated like undefined (no `a`), as for cloid.
     if (
       params.alwaysPlace !== undefined &&
+      params.alwaysPlace !== null &&
       typeof params.alwaysPlace !== "boolean"
     ) {
       return {
