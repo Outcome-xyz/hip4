@@ -92,9 +92,9 @@ export interface PredictionCancelParams {
 }
 
 /**
- * Parameters for modifying an existing resting order. Hyperliquid preserves
- * queue priority when only the size is changed; price changes move the order
- * to the back of the queue at the new level.
+ * Parameters for modifying an existing resting order. Hyperliquid cancels the
+ * original order and places the new one, which gets a new order id (read it
+ * from the result or from open orders).
  *
  * Note: HL's modify endpoint only accepts resting limit orders (market orders
  * never rest). `type` is locked to "limit" accordingly.
@@ -109,4 +109,18 @@ export interface PredictionModifyParams {
   amount: string;
   timeInForce?: "GTC" | "GTD" | "FOK" | "FAK" | "ALO";
   markPx?: number;
+  /**
+   * Sends Hyperliquid's `always_place` flag with the modify. When true, the
+   * new order is placed even if cancelling the original failed, and a GTC
+   * order whose new price crosses the book can fill straight away.
+   *
+   * Without it, Hyperliquid treats the new order as post-only: a GTC order
+   * that would match is refused, and the original order is still cancelled,
+   * so the user ends up with no order at all.
+   *
+   * Risk: if the original order filled just before the modify arrived, the
+   * new order is still placed, so the user can end up trading more than
+   * intended.
+   */
+  alwaysPlace?: boolean;
 }

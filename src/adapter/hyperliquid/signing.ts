@@ -525,35 +525,47 @@ function sortOrderWire(o: HLOrderWire): HLOrderWire {
 
 /**
  * Sort a modify action into canonical key order.
- * Key order: type, oid, order
+ * Key order: type, oid, order, a? (the `always_place` flag, only when true).
  * Inner order wire uses the same canonical order and the same decimal
  * rewriting as sortOrderAction.
+ * The `a` key is dropped unless it is exactly `true`: HL rejects actions
+ * hashed with `a: false`, and the msgpack encoder would turn `a: undefined`
+ * into a nil entry.
  * @throws {NonCanonicalDecimalError} as sortOrderAction does.
  */
 export function sortModifyAction(action: HLModifyAction): HLModifyAction {
-  return {
+  const sorted: HLModifyAction = {
     type: action.type,
     oid: action.oid,
     order: sortOrderWire(action.order),
   };
+  if (action.a === true) {
+    sorted.a = true;
+  }
+  return sorted;
 }
 
 /**
  * Sort a batchModify action into canonical key order.
- * Key order: type, modifies. Each modify entry uses key order: oid, order.
- * Each order wire gets the same decimal rewriting as sortOrderAction.
+ * Key order: type, modifies, a? (only when true). Each modify entry uses key
+ * order: oid, order. Each order wire gets the same decimal rewriting as
+ * sortOrderAction.
  * @throws {NonCanonicalDecimalError} as sortOrderAction does.
  */
 export function sortBatchModifyAction(
   action: HLBatchModifyAction,
 ): HLBatchModifyAction {
-  return {
+  const sorted: HLBatchModifyAction = {
     type: action.type,
     modifies: action.modifies.map((m) => ({
       oid: m.oid,
       order: sortOrderWire(m.order),
     })),
   };
+  if (action.a === true) {
+    sorted.a = true;
+  }
+  return sorted;
 }
 
 /**

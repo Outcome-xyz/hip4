@@ -3,7 +3,9 @@ import {
   createL1ActionHash,
   encodeMsgpack,
   keccak256,
+  sortBatchModifyAction,
   sortCancelAction,
+  sortModifyAction,
   sortOrderAction,
 } from "../../src/adapter/hyperliquid/signing";
 
@@ -206,6 +208,91 @@ describe("sortCancelAction", () => {
     });
     const keys = Object.keys(action);
     expect(keys).toEqual(["type", "cancels"]);
+  });
+});
+
+const MODIFY_WIRE = {
+  a: 1,
+  b: true,
+  p: "0.5",
+  s: "10",
+  r: false,
+  t: { limit: { tif: "Gtc" as const } },
+};
+
+describe("sortModifyAction always_place flag", () => {
+  it("puts a: true last, after order", () => {
+    const action = sortModifyAction({
+      type: "modify",
+      oid: 7,
+      order: MODIFY_WIRE,
+      a: true,
+    });
+    expect(Object.keys(action)).toEqual(["type", "oid", "order", "a"]);
+    expect(action.a).toBe(true);
+  });
+
+  it("omits the a key when not set", () => {
+    const action = sortModifyAction({
+      type: "modify",
+      oid: 7,
+      order: MODIFY_WIRE,
+    });
+    expect(Object.keys(action)).toEqual(["type", "oid", "order"]);
+  });
+
+  it("drops a: false and a: undefined (HL rejects actions hashed with a: false)", () => {
+    for (const a of [false, undefined]) {
+      const action = sortModifyAction({
+        type: "modify",
+        oid: 7,
+        order: MODIFY_WIRE,
+        a,
+      } as unknown as Parameters<typeof sortModifyAction>[0]);
+      expect("a" in action).toBe(false);
+    }
+  });
+
+  it("msgpack-encodes a: true as a 4-entry map ending in 'a' => true", () => {
+    const withFlag = encodeMsgpack(
+      sortModifyAction({ type: "modify", oid: 7, order: MODIFY_WIRE, a: true }),
+    );
+    const without = encodeMsgpack(
+      sortModifyAction({ type: "modify", oid: 7, order: MODIFY_WIRE }),
+    );
+    // fixmap headers: 4 entries with the flag, 3 without.
+    expect(withFlag[0]).toBe(0x84);
+    expect(without[0]).toBe(0x83);
+    // Same body, plus fixstr "a" (0xa1 0x61) and true (0xc3) appended last.
+    expect(Array.from(withFlag.slice(1))).toEqual([
+      ...Array.from(without.slice(1)),
+      0xa1,
+      0x61,
+      0xc3,
+    ]);
+  });
+});
+
+describe("sortBatchModifyAction always_place flag", () => {
+  it("puts a: true last, after modifies", () => {
+    const action = sortBatchModifyAction({
+      type: "batchModify",
+      modifies: [{ oid: 7, order: MODIFY_WIRE }],
+      a: true,
+    });
+    expect(Object.keys(action)).toEqual(["type", "modifies", "a"]);
+    expect(Object.keys(action.modifies[0])).toEqual(["oid", "order"]);
+  });
+
+  it("omits the a key when not set or false", () => {
+    for (const a of [undefined, false]) {
+      const action = sortBatchModifyAction({
+        type: "batchModify",
+        modifies: [{ oid: 7, order: MODIFY_WIRE }],
+        a,
+      } as unknown as Parameters<typeof sortBatchModifyAction>[0]);
+      expect(Object.keys(action)).toEqual(["type", "modifies"]);
+    }
   });
 });
 

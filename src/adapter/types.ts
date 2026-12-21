@@ -167,9 +167,11 @@ export interface PredictionTradingAdapter {
   /** Cancel one or more resting orders in a single request. */
   cancelOrder(params: PredictionCancelParams[]): Promise<HLCancelResponse>;
   /**
-   * Modify a resting order (price and/or size). Preserves queue priority
-   * when only size changes. Returns the same shape as placeOrder so the
-   * result carries the (potentially new) order id. Never throws.
+   * Modify a resting order (price and/or size). The exchange gives the
+   * modified order a new order id. Returns the same shape as placeOrder;
+   * when the exchange reports no status, `orderId` falls back to the
+   * original id. Set `alwaysPlace` to send HL's `always_place` flag.
+   * Never throws.
    */
   modifyOrder(params: PredictionModifyParams): Promise<PredictionOrderResult>;
 }

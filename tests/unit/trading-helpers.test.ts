@@ -524,6 +524,51 @@ describe("interpretStatus (via placeOrder result)", () => {
 });
 
 // ---------------------------------------------------------------------------
+// modifyOrder: alwaysPlace -> always_place flag (`a`) on the action
+// ---------------------------------------------------------------------------
+
+describe("modifyOrder alwaysPlace", () => {
+  const MODIFY = {
+    orderId: "7",
+    marketId: "1758",
+    outcome: "Yes",
+    side: "buy",
+    type: "limit",
+    price: "0.5",
+    amount: "20",
+  } as const;
+
+  async function sentAction(extra: { alwaysPlace?: boolean }) {
+    const modifyOrder = vi
+      .fn()
+      .mockResolvedValue({ status: "ok", response: { type: "default" } });
+    const client = createMockClient({ modifyOrder });
+    const auth = new HIP4Auth();
+    const adapter = new HIP4TradingAdapter(client, auth);
+    await setupAuth(auth);
+    const result = await adapter.modifyOrder({ ...MODIFY, ...extra });
+    expect(result.success).toBe(true);
+    return modifyOrder.mock.calls[0][0] as Record<string, unknown>;
+  }
+
+  it("sends a: true as the last key when alwaysPlace is true", async () => {
+    const action = await sentAction({ alwaysPlace: true });
+    expect(Object.keys(action)).toEqual(["type", "oid", "order", "a"]);
+    expect(action.a).toBe(true);
+  });
+
+  it("sends no a key when alwaysPlace is omitted", async () => {
+    const action = await sentAction({});
+    expect(Object.keys(action)).toEqual(["type", "oid", "order"]);
+  });
+
+  it("sends no a key when alwaysPlace is false", async () => {
+    const action = await sentAction({ alwaysPlace: false });
+    expect(Object.keys(action)).toEqual(["type", "oid", "order"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Edge case: not authenticated
 // ---------------------------------------------------------------------------
 

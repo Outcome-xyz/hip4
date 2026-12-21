@@ -174,7 +174,7 @@ The SDK implements two EIP-712 signing flows. Both produce `HLSignature` objects
 
 **placeOrders** - Batch order placement. Takes `PredictionOrderParams[]` and submits a single signed action carrying every wire. A wire-validation failure is reported on that entry and the other orders are still submitted. Every submitted order must resolve to the same builder; an invalid builder or two different builders submits nothing. Returns `PredictionBatchOrderResult`. Never throws. (`src/adapter/hyperliquid/trading.ts`: `placeOrders`)
 
-**modifyOrder** - Modifies a resting order's price and/or size. When only the size changes, HL preserves queue priority. Returns the same shape as `placeOrder`, with the (possibly new) `orderId`. (`src/adapter/hyperliquid/trading.ts`: `modifyOrder`)
+**modifyOrder** - Modifies a resting order's price and/or size. HL cancels the original and places the new order under a new oid; a successful response usually carries no status, so the returned `orderId` then falls back to the original id. `alwaysPlace: true` sends HL's `always_place` flag (`a: true`), so the new order is placed even if the cancel failed and a crossing GTC order can fill. Returns the same shape as `placeOrder`. (`src/adapter/hyperliquid/trading.ts`: `modifyOrder`)
 
 **cancelOrder** - Takes `PredictionCancelParams[]` (an array) and returns `HLCancelResponse` with per-cancel statuses. Pass each entry's `outcome` to target a specific side; otherwise side 0 is used. (`src/adapter/hyperliquid/trading.ts`: `cancelOrder`)
 

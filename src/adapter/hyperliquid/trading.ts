@@ -682,16 +682,20 @@ export class HIP4TradingAdapter implements PredictionTradingAdapter {
       return { success: false, error: `Invalid orderId "${params.orderId}"` };
     }
 
+    // `a` (always_place) is set only when true: HL rejects actions hashed
+    // with `a: false`, so the key must be absent otherwise.
     const action: HLModifyAction = {
       type: "modify",
       oid,
       order: wireResult.wire,
+      ...(params.alwaysPlace === true ? { a: true as const } : {}),
     };
     const sortedAction = sortModifyAction(action);
 
     this.client.log("debug", "Modify wire", {
       oid,
       order: wireResult.wire,
+      alwaysPlace: sortedAction.a === true,
     });
 
     try {
@@ -722,10 +726,12 @@ export class HIP4TradingAdapter implements PredictionTradingAdapter {
       }
 
       // Modify's success response shape is looser than placeOrder: HL
-      // sometimes omits `response.data.statuses` (just returns
-      // `{status: "ok"}`). Treat that as "order still resting at the same
-      // oid" rather than crashing the UI. Structured responses only -
-      // string responses on success are not a thing HL sends.
+      // usually returns just `{status: "ok", response: {type: "default"}}`
+      // with no statuses. The exchange still gives the modified order a NEW
+      // oid, which this response does not carry; the original oid returned
+      // below is only a placeholder, so read the new oid from open orders.
+      // Structured responses only - string responses on success are not a
+      // thing HL sends.
       const structured =
         res.response && typeof res.response !== "string" ? res.response : null;
       const firstStatus = structured?.data?.statuses?.[0];
