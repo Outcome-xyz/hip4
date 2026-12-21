@@ -54,6 +54,14 @@ export interface PredictionOrderParams {
    * Hyperliquid still accepts the order.
    */
   skipMinNotionalCheck?: boolean;
+  /**
+   * Hyperliquid client order id, sent as `c` on the order wire (last key,
+   * after `t`). Must be `0x` followed by exactly 32 hex characters (128
+   * bits); it is lowercased before signing. The layout of the id is up to
+   * the caller. When omitted, no `c` key is sent and the signed action is
+   * unchanged. An invalid value fails this order before anything is signed.
+   */
+  cloid?: string;
 }
 
 /** Result returned by placeOrder. Never throws. Check success/error fields. */
@@ -130,4 +138,12 @@ export interface PredictionModifyParams {
    * intended.
    */
   alwaysPlace?: boolean;
+  /**
+   * Hyperliquid client order id, sent as `c` on the order wire (last key,
+   * after `t`). Must be `0x` followed by exactly 32 hex characters (128
+   * bits); it is lowercased before signing. The layout of the id is up to
+   * the caller. When omitted, no `c` key is sent and the signed action is
+   * unchanged. An invalid value fails the modify before anything is signed.
+   */
+  cloid?: string;
 }

@@ -106,6 +106,12 @@ export function formatPredictionPrice(price: number): string {
   return formatted.replace(/\.?0+$/, "");
 }
 
+/**
+ * Hyperliquid client order id: 128 bits as `0x` + 32 hex characters.
+ * Ref: https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint#place-an-order
+ */
+const CLOID_RE = /^0x[0-9a-fA-F]{32}$/;
+
 function mapTif(
   type: PredictionOrderParams["type"],
   tif?: PredictionOrderParams["timeInForce"],
@@ -307,6 +313,16 @@ export class HIP4TradingAdapter implements PredictionTradingAdapter {
       return { error: "Order size must be above zero" };
     }
 
+    let cloid: string | undefined;
+    if (params.cloid !== undefined) {
+      if (!CLOID_RE.test(params.cloid)) {
+        return {
+          error: `Invalid cloid "${params.cloid}": expected 0x followed by 32 hex characters`,
+        };
+      }
+      cloid = params.cloid.toLowerCase();
+    }
+
     let price: string;
     if (params.type === "market") {
       price = isBuy ? "0.99999" : "0.00001";
@@ -366,6 +382,9 @@ export class HIP4TradingAdapter implements PredictionTradingAdapter {
         s: amount,
         r: false,
         t: mapTif(params.type, params.timeInForce),
+        // `c` goes last and only when set, so orders without a cloid sign
+        // exactly as before.
+        ...(cloid !== undefined ? { c: cloid } : {}),
       },
     };
   }
@@ -672,6 +691,7 @@ export class HIP4TradingAdapter implements PredictionTradingAdapter {
       amount: params.amount,
       timeInForce: params.timeInForce,
       markPx: params.markPx,
+      cloid: params.cloid,
     });
     if ("error" in wireResult) {
       return { success: false, error: wireResult.error };

@@ -160,7 +160,11 @@ export interface PredictionAccountAdapter {
 export interface PredictionTradingAdapter {
   /** Place a market or limit order. Returns { success, orderId?, status?, shares?, error? }. Never throws. */
   placeOrder(params: PredictionOrderParams): Promise<PredictionOrderResult>;
-  /** Place multiple orders in a single batched request. Never throws. */
+  /**
+   * Place multiple orders in a single batched request. A wire-validation
+   * failure (including an invalid `cloid`) is reported on that entry and the
+   * other orders are still submitted. Never throws.
+   */
   placeOrders(
     params: PredictionOrderParams[],
   ): Promise<PredictionBatchOrderResult>;

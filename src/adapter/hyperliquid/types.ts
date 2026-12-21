@@ -277,7 +277,10 @@ export interface HLOrderWire {
   s: string; // size
   r: boolean; // reduce only
   t: HLOrderType;
-  /** Client order ID (hex string). Optional. */
+  /**
+   * Client order id: `0x` + 32 hex characters (128 bits). Optional; when
+   * present it is encoded last, after `t`. Omit the key entirely when unset.
+   */
   c?: string;
 }
 
