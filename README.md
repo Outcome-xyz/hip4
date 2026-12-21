@@ -201,7 +201,7 @@ An optional `cloid` (Hyperliquid client order id) can be passed on `placeOrder`,
 - A refused modify may still have cancelled the original order.
 - With `alwaysPlace`, the replacement can be placed even when the request timed out or got no reply, or when it named an order that had already changed (a stale id after an earlier edit, a fill, or a double tap).
 
-So after any error or timeout, check open orders and fills before sending again. Match on the `cloid` if you sent one: `HIP4Client.fetchFrontendOpenOrders` returns it, while the adapter's `fetchOpenOrders` does not. Send a fresh `cloid` on every edit, and do not send a second edit for the same order while one is in flight.
+So after any error or timeout, check before sending again. Look for the edited order in open orders: by `cloid` if you sent one (`HIP4Client.fetchFrontendOpenOrders` returns it; the adapter's `fetchOpenOrders` does not), otherwise by price and size. Fills carry no `cloid`, so also look for fills on that outcome and side newer than when you sent the edit. If the order is not open, it may have filled: check fills before retrying. Send a fresh `cloid` on every edit, and do not send a second edit for the same order while one is in flight.
 
 `minOrderNotional` can only raise the effective floor above the protocol minimum, never lower it - the
 constructor throws if you pass a value below `MIN_NOTIONAL`. Pass `skipMinNotionalCheck: true` on an
