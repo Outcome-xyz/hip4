@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.0
+
+### Minor Changes
+
+- [#34](https://github.com/Outcome-xyz/hip4/pull/34) [`0b42df5`](https://github.com/Outcome-xyz/hip4/commit/0b42df5b4ffc28068668cd71561552138521cd4d) Thanks [@kolima](https://github.com/kolima)! - Order results from `placeOrder`, `placeOrders` and `modifyOrder` now include `avgPx`, Hyperliquid's average fill price, when the order filled.
+
 ## 1.5.0
 
 ### Minor Changes
