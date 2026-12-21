@@ -411,3 +411,73 @@ describe("pinned hashes for cloid and always_place", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// orderId must be a plain exchange oid. parseInt used to read a cloid as 0
+// and "123abc" as 123, so a mistyped id was signed and sent; with
+// alwaysPlace that could place a new order while the real one stayed open.
+// ---------------------------------------------------------------------------
+
+const BAD_ORDER_IDS = [
+  CLOID,
+  "123abc",
+  "",
+  " 123",
+  "123 ",
+  "-1",
+  "1e5",
+  "12.9",
+  "+5",
+  "9007199254740993", // above 2^53
+];
+
+describe("modifyOrder orderId validation", () => {
+  it.each(BAD_ORDER_IDS)("rejects orderId %j before signing", async (orderId) => {
+    const { adapter, modifyOrder } = await setup();
+    const res = await adapter.modifyOrder({ ...MODIFY, orderId, alwaysPlace: true });
+    expect(res.success).toBe(false);
+    expect(res.error).toMatch(/Invalid orderId/);
+    expect(modifyOrder).not.toHaveBeenCalled();
+  });
+
+  it("accepts a real oid and signs it as that number", async () => {
+    const { adapter, modifyOrder } = await setup();
+    const res = await adapter.modifyOrder({ ...MODIFY, orderId: "640154087376" });
+    expect(res.success).toBe(true);
+    expect(modifyOrder.mock.calls[0][0].oid).toBe(640154087376);
+  });
+
+  it("accepts 9007199254740991 (2^53 - 1)", async () => {
+    const { adapter, modifyOrder } = await setup();
+    const res = await adapter.modifyOrder({ ...MODIFY, orderId: "9007199254740991" });
+    expect(res.success).toBe(true);
+    expect(modifyOrder.mock.calls[0][0].oid).toBe(Number.MAX_SAFE_INTEGER);
+  });
+});
+
+describe("cancelOrder orderId validation", () => {
+  async function cancelSetup() {
+    const cancelOrder = vi.fn().mockResolvedValue({ status: "ok" });
+    const client = { testnet: true, cancelOrder, log: vi.fn() } as unknown as HIP4Client;
+    const auth = new HIP4Auth();
+    await auth.initAuth("0xUSER", createMockSigner());
+    return { adapter: new HIP4TradingAdapter(client, auth), cancelOrder };
+  }
+
+  it.each(BAD_ORDER_IDS)("throws on orderId %j and sends nothing", async (orderId) => {
+    const { adapter, cancelOrder } = await cancelSetup();
+    await expect(
+      adapter.cancelOrder([
+        { marketId: "1758", orderId: "5", outcome: "Yes" },
+        { marketId: "1758", orderId, outcome: "Yes" },
+      ]),
+    ).rejects.toThrow(/Invalid orderId/);
+    expect(cancelOrder).not.toHaveBeenCalled();
+  });
+
+  it("sends a real oid unchanged", async () => {
+    const { adapter, cancelOrder } = await cancelSetup();
+    await adapter.cancelOrder([{ marketId: "1758", orderId: "640154087376", outcome: "Yes" }]);
+    expect(cancelOrder.mock.calls[0][0].cancels[0].o).toBe(640154087376);
+  });
+});
