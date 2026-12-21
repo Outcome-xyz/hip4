@@ -112,6 +112,11 @@ export interface PredictionCancelParams {
 export interface PredictionModifyParams {
   marketId: string;
   outcome: string;
+  /**
+   * Exchange order id (oid) of the resting order, as a decimal string. The
+   * modify always targets this oid; a `cloid` cannot be used to target the
+   * order. `cloid` below only sets the client order id on the new order.
+   */
   orderId: string;
   side: "buy" | "sell";
   type: "limit";

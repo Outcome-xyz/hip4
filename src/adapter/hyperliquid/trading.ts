@@ -315,9 +315,11 @@ export class HIP4TradingAdapter implements PredictionTradingAdapter {
 
     let cloid: string | undefined;
     if (params.cloid !== undefined) {
-      if (!CLOID_RE.test(params.cloid)) {
+      // Check the type first: RegExp.test stringifies its input, so an array
+      // holding a valid id would pass and then throw on toLowerCase.
+      if (typeof params.cloid !== "string" || !CLOID_RE.test(params.cloid)) {
         return {
-          error: `Invalid cloid "${params.cloid}": expected 0x followed by 32 hex characters`,
+          error: `Invalid cloid "${String(params.cloid)}": expected 0x followed by 32 hex characters`,
         };
       }
       cloid = params.cloid.toLowerCase();

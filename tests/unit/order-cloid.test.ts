@@ -260,3 +260,28 @@ describe("sorters keep c last", () => {
     expect(Object.keys(sorted.modifies[1].order)).toEqual(["a", "b", "p", "s", "r", "t"]);
   });
 });
+
+describe("non-string cloid", () => {
+  // An array of one valid string passes RegExp.test (it is stringified) but
+  // has no toLowerCase; it must fail like any other invalid cloid.
+  const bad = [[CLOID], 123, null] as unknown as string[];
+
+  it.each(bad.map((v) => [JSON.stringify(v), v]))(
+    "placeOrder, placeOrders and modifyOrder report %s as an invalid cloid without throwing",
+    async (_label, cloid) => {
+      const { adapter, placeOrder, modifyOrder } = await setup();
+      const single = await adapter.placeOrder({ ...ORDER, cloid });
+      expect(single.success).toBe(false);
+      expect(single.error).toMatch(/cloid/i);
+      const batch = await adapter.placeOrders([{ ...ORDER, cloid }, ORDER]);
+      expect(batch.results[0].success).toBe(false);
+      expect(batch.results[0].error).toMatch(/cloid/i);
+      expect(batch.results[1].success).toBe(true);
+      expect(placeOrder).toHaveBeenCalledTimes(1);
+      const mod = await adapter.modifyOrder({ ...MODIFY, cloid });
+      expect(mod.success).toBe(false);
+      expect(mod.error).toMatch(/cloid/i);
+      expect(modifyOrder).not.toHaveBeenCalled();
+    },
+  );
+});
