@@ -138,9 +138,13 @@ export interface PredictionModifyParams {
    * reports `status: "resting"` with the original id. Refetch open orders and
    * fills after the modify.
    *
-   * Risk: if the original order filled just before the modify arrived, the
-   * new order is still placed, so the user can end up trading more than
-   * intended.
+   * Risk: the new order is placed even when the order named by `orderId` is
+   * no longer open: it filled just before the modify arrived, an earlier edit
+   * already replaced it (a stale id or a double tap), or an earlier attempt
+   * timed out but landed. The user can then trade more than intended or hold
+   * two orders. After any error or timeout, check open orders and fills
+   * (match on `cloid`) before resending, send a fresh `cloid` on every edit,
+   * and keep one edit in flight per order.
    *
    * `true` sends the flag; `false`, `null` or omitted sends no `a` key. Any other
    * value (for example `1` or `"true"` from an untyped caller) fails the

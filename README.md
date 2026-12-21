@@ -194,6 +194,15 @@ Per-order builder address, fee, and sub-builders can be passed on `placeOrder` a
 
 An optional `cloid` (Hyperliquid client order id) can be passed on `placeOrder`, each `placeOrders` entry, and `modifyOrder`. It must be `0x` followed by 32 hex characters and is lowercased; it is sent as `c`, the last key of the order wire. An invalid `cloid` fails that order (or that batch entry) before signing. Without it, or with `null`, no `c` key is sent. `alwaysPlace` on `modifyOrder` must be a boolean: `true` sends `a: true`, `false`, `null` or omitted sends nothing, any other value fails the modify before signing.
 
+### Before you retry an edit
+
+- A successful `modifyOrder` gets back only a bare ok from Hyperliquid: no new order id and no fill details.
+- Every modify gives the order a new order id, so the id you held before is no longer the order's id.
+- A refused modify may still have cancelled the original order.
+- With `alwaysPlace`, the replacement can be placed even when the request timed out or got no reply, or when it named an order that had already changed (a stale id after an earlier edit, a fill, or a double tap).
+
+So after any error or timeout, check open orders and fills before sending again. Match on the `cloid` if you sent one: `HIP4Client.fetchFrontendOpenOrders` returns it, while the adapter's `fetchOpenOrders` does not. Send a fresh `cloid` on every edit, and do not send a second edit for the same order while one is in flight.
+
 `minOrderNotional` can only raise the effective floor above the protocol minimum, never lower it - the
 constructor throws if you pass a value below `MIN_NOTIONAL`. Pass `skipMinNotionalCheck: true` on an
 individual `placeOrder` call to bypass this floor (and the protocol one) entirely.

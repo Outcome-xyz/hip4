@@ -176,7 +176,10 @@ export interface PredictionTradingAdapter {
    * successful modify usually reports no status, so the result says
    * `status: "resting"` with the original id. Refetch open orders and
    * fills. Set `alwaysPlace` to send HL's `always_place` flag.
-   * Never throws.
+   * A failed result does not mean nothing changed: a refused modify may
+   * still have cancelled the original, and with `alwaysPlace` a timed-out
+   * modify may have placed the replacement. Check open orders and fills
+   * before resending. Never throws.
    */
   modifyOrder(params: PredictionModifyParams): Promise<PredictionOrderResult>;
 }
