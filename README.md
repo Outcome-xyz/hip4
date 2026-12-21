@@ -90,7 +90,7 @@ await hip4.initialize();
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `placeOrder(params)`    | Place market or limit order. Returns `{ success, orderId?, error? }`                                                        |
 | `placeOrders(params[])` | Batch place orders in a single signed request                                                                               |
-| `modifyOrder(params)`   | Modify a resting order (price and/or size); the order gets a new id. `alwaysPlace` sends HL's `always_place` flag           |
+| `modifyOrder(params)`   | Modify a resting order (price and/or size); new id not in result, refetch orders. `alwaysPlace` sends `always_place`        |
 | `cancelOrder(params[])` | Cancel one or more resting orders. Returns `HLCancelResponse`                                                               |
 | `scheduleCancel(time)`  | Dead-man's switch - registers a future timestamp at which HL cancels every open order from this agent. Pass `null` to clear |
 | `splitOutcome(params)`  | Split X quote tokens into X Yes + X No shares of one outcome                                                                |

@@ -93,8 +93,10 @@ export interface PredictionCancelParams {
 
 /**
  * Parameters for modifying an existing resting order. Hyperliquid cancels the
- * original order and places the new one, which gets a new order id (read it
- * from the result or from open orders).
+ * original order and places the new one under a new order id. A successful
+ * modify returns only `{"status":"ok","response":{"type":"default"}}`, so the
+ * result does not carry the new id: it reports `status: "resting"` with the
+ * original id. Refetch open orders and fills to see the new order or a fill.
  *
  * Note: HL's modify endpoint only accepts resting limit orders (market orders
  * never rest). `type` is locked to "limit" accordingly.
@@ -114,9 +116,14 @@ export interface PredictionModifyParams {
    * new order is placed even if cancelling the original failed, and a GTC
    * order whose new price crosses the book can fill straight away.
    *
-   * Without it, Hyperliquid treats the new order as post-only: a GTC order
-   * that would match is refused, and the original order is still cancelled,
-   * so the user ends up with no order at all.
+   * Without it, Hyperliquid's docs say a GTC replacement's TIF "is overridden
+   * to ALO" (post-only). A GTC buy modified onto the best ask is then refused
+   * with "Post only order would have immediately matched", and the original
+   * order is still cancelled, so the user ends up with no order at all.
+   *
+   * The result does not show a fill: even when the new order filled, it
+   * reports `status: "resting"` with the original id. Refetch open orders and
+   * fills after the modify.
    *
    * Risk: if the original order filled just before the modify arrived, the
    * new order is still placed, so the user can end up trading more than
