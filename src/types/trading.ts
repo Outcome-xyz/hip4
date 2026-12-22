@@ -54,6 +54,14 @@ export interface PredictionOrderParams {
    * Hyperliquid still accepts the order.
    */
   skipMinNotionalCheck?: boolean;
+  /**
+   * Hyperliquid client order id, sent as `c` on the order wire (last key,
+   * after `t`). Must be `0x` followed by exactly 32 hex characters (128
+   * bits); it is lowercased before signing. The layout of the id is up to
+   * the caller. When omitted or `null`, no `c` key is sent and the signed
+   * action is unchanged. An invalid value fails this order before anything is signed.
+   */
+  cloid?: string | null;
 }
 
 /** Result returned by placeOrder. Never throws. Check success/error fields. */
@@ -92,9 +100,11 @@ export interface PredictionCancelParams {
 }
 
 /**
- * Parameters for modifying an existing resting order. Hyperliquid preserves
- * queue priority when only the size is changed; price changes move the order
- * to the back of the queue at the new level.
+ * Parameters for modifying an existing resting order. Hyperliquid cancels the
+ * original order and places the new one under a new order id. A successful
+ * modify returns only `{"status":"ok","response":{"type":"default"}}`, so the
+ * result does not carry the new id: it reports `status: "resting"` with the
+ * original id. Refetch open orders and fills to see the new order or a fill.
  *
  * Note: HL's modify endpoint only accepts resting limit orders (market orders
  * never rest). `type` is locked to "limit" accordingly.
@@ -102,6 +112,11 @@ export interface PredictionCancelParams {
 export interface PredictionModifyParams {
   marketId: string;
   outcome: string;
+  /**
+   * Exchange order id (oid) of the resting order, as a decimal string. The
+   * modify always targets this oid; a `cloid` cannot be used to target the
+   * order. `cloid` below only sets the client order id on the new order.
+   */
   orderId: string;
   side: "buy" | "sell";
   type: "limit";
@@ -109,4 +124,42 @@ export interface PredictionModifyParams {
   amount: string;
   timeInForce?: "GTC" | "GTD" | "FOK" | "FAK" | "ALO";
   markPx?: number;
+  /**
+   * Sends Hyperliquid's `always_place` flag with the modify. When true, the
+   * new order is placed even if cancelling the original failed, and a GTC
+   * order whose new price crosses the book can fill straight away.
+   *
+   * Without it, Hyperliquid's docs say a GTC replacement's TIF "is overridden
+   * to ALO" (post-only). A GTC buy modified onto the best ask is then refused
+   * with "Post only order would have immediately matched", and the original
+   * order is still cancelled, so the user ends up with no order at all.
+   *
+   * The result does not show a fill: even when the new order filled, it
+   * reports `status: "resting"` with the original id. Refetch open orders and
+   * fills after the modify.
+   *
+   * Risk: the new order is placed even when the order named by `orderId` is
+   * no longer open: it filled just before the modify arrived, an earlier edit
+   * already replaced it (a stale id or a double tap), or an earlier attempt
+   * timed out but landed. The user can then trade more than intended or hold
+   * two orders. After any error or timeout, before resending: look for the
+   * edited order in open orders (by `cloid` when available, otherwise by
+   * price and size) and for fills on that outcome and side newer than the
+   * send time (fills carry no `cloid`); if the order is not open, it may have
+   * filled. Send a fresh `cloid` on every edit and keep one edit in flight
+   * per order.
+   *
+   * `true` sends the flag; `false`, `null` or omitted sends no `a` key. Any other
+   * value (for example `1` or `"true"` from an untyped caller) fails the
+   * modify before anything is signed.
+   */
+  alwaysPlace?: boolean | null;
+  /**
+   * Hyperliquid client order id, sent as `c` on the order wire (last key,
+   * after `t`). Must be `0x` followed by exactly 32 hex characters (128
+   * bits); it is lowercased before signing. The layout of the id is up to
+   * the caller. When omitted or `null`, no `c` key is sent and the signed
+   * action is unchanged. An invalid value fails the modify before anything is signed.
+   */
+  cloid?: string | null;
 }

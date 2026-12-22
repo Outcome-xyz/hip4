@@ -160,16 +160,26 @@ export interface PredictionAccountAdapter {
 export interface PredictionTradingAdapter {
   /** Place a market or limit order. Returns { success, orderId?, status?, shares?, error? }. Never throws. */
   placeOrder(params: PredictionOrderParams): Promise<PredictionOrderResult>;
-  /** Place multiple orders in a single batched request. Never throws. */
+  /**
+   * Place multiple orders in a single batched request. A wire-validation
+   * failure (including an invalid `cloid`) is reported on that entry and the
+   * other orders are still submitted. Never throws.
+   */
   placeOrders(
     params: PredictionOrderParams[],
   ): Promise<PredictionBatchOrderResult>;
   /** Cancel one or more resting orders in a single request. */
   cancelOrder(params: PredictionCancelParams[]): Promise<HLCancelResponse>;
   /**
-   * Modify a resting order (price and/or size). Preserves queue priority
-   * when only size changes. Returns the same shape as placeOrder so the
-   * result carries the (potentially new) order id. Never throws.
+   * Modify a resting order (price and/or size). The exchange gives the
+   * modified order a new order id that the result does not carry: a
+   * successful modify usually reports no status, so the result says
+   * `status: "resting"` with the original id. Refetch open orders and
+   * fills. Set `alwaysPlace` to send HL's `always_place` flag.
+   * A failed result does not mean nothing changed: a refused modify may
+   * still have cancelled the original, and with `alwaysPlace` a timed-out
+   * modify may have placed the replacement. Check open orders and fills
+   * before resending. Never throws.
    */
   modifyOrder(params: PredictionModifyParams): Promise<PredictionOrderResult>;
 }

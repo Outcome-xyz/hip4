@@ -277,7 +277,10 @@ export interface HLOrderWire {
   s: string; // size
   r: boolean; // reduce only
   t: HLOrderType;
-  /** Client order ID (hex string). Optional. */
+  /**
+   * Client order id: `0x` + 32 hex characters (128 bits). Optional; when
+   * present it is encoded last, after `t`. Omit the key entirely when unset.
+   */
   c?: string;
 }
 
@@ -417,14 +420,20 @@ export interface HLCancelResponse {
 // -- Modify action ----------------------------------------------------------
 
 /**
- * Modify an existing order. HL preserves queue priority for size-only
- * changes; price changes move the order to the back of the queue at the
- * new level. See https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint
+ * Modify an existing order: HL cancels the original and places the new one.
+ * The exchange assigns the new order a new oid.
+ * See https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint
  */
 export interface HLModifyAction {
   type: "modify";
   oid: number;
   order: HLOrderWire;
+  /**
+   * HL's `always_place` flag. When true, the new order is placed even if the
+   * cancel failed. Must be omitted (never `false`): HL rejects actions hashed
+   * with `a: false`. Encoded last, after `order`.
+   */
+  a?: true;
 }
 
 export interface HLBatchModifyAction {
@@ -433,6 +442,8 @@ export interface HLBatchModifyAction {
     oid: number;
     order: HLOrderWire;
   }>;
+  /** HL's `always_place` flag, as on {@link HLModifyAction}. Encoded last. */
+  a?: true;
 }
 
 /**

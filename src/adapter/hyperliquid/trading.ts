@@ -106,6 +106,27 @@ export function formatPredictionPrice(price: number): string {
   return formatted.replace(/\.?0+$/, "");
 }
 
+/**
+ * Hyperliquid client order id: 128 bits as `0x` + 32 hex characters.
+ * Ref: https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint#place-an-order
+ */
+const CLOID_RE = /^0x[0-9a-fA-F]{32}$/;
+
+/**
+ * Parse an exchange order id. Only a plain non-negative decimal integer
+ * string (or number) within the safe integer range is accepted; anything
+ * else (a cloid, "123abc", "1e5", "-1", spaces) returns undefined rather
+ * than being read as a different oid.
+ */
+function parseOid(orderId: unknown): number | undefined {
+  if (typeof orderId === "number") {
+    return Number.isSafeInteger(orderId) && orderId >= 0 ? orderId : undefined;
+  }
+  if (typeof orderId !== "string" || !/^\d+$/.test(orderId)) return undefined;
+  const oid = Number(orderId);
+  return Number.isSafeInteger(oid) ? oid : undefined;
+}
+
 function mapTif(
   type: PredictionOrderParams["type"],
   tif?: PredictionOrderParams["timeInForce"],
@@ -307,6 +328,19 @@ export class HIP4TradingAdapter implements PredictionTradingAdapter {
       return { error: "Order size must be above zero" };
     }
 
+    // null and undefined both mean "no cloid": no `c` key is sent.
+    let cloid: string | undefined;
+    if (params.cloid !== undefined && params.cloid !== null) {
+      // Check the type first: RegExp.test stringifies its input, so an array
+      // holding a valid id would pass and then throw on toLowerCase.
+      if (typeof params.cloid !== "string" || !CLOID_RE.test(params.cloid)) {
+        return {
+          error: `Invalid cloid "${String(params.cloid)}": expected 0x followed by 32 hex characters`,
+        };
+      }
+      cloid = params.cloid.toLowerCase();
+    }
+
     let price: string;
     if (params.type === "market") {
       price = isBuy ? "0.99999" : "0.00001";
@@ -366,6 +400,9 @@ export class HIP4TradingAdapter implements PredictionTradingAdapter {
         s: amount,
         r: false,
         t: mapTif(params.type, params.timeInForce),
+        // `c` goes last and only when set, so orders without a cloid sign
+        // exactly as before.
+        ...(cloid !== undefined ? { c: cloid } : {}),
       },
     };
   }
@@ -629,7 +666,11 @@ export class HIP4TradingAdapter implements PredictionTradingAdapter {
       const assetId = p.outcome
         ? resolveAssetId(p.marketId, p.outcome)
         : sideAssetId(parseInt(p.marketId, 10), 0);
-      return { a: assetId, o: parseInt(p.orderId, 10) };
+      const oid = parseOid(p.orderId);
+      if (oid === undefined) {
+        throw new Error(`Invalid orderId "${String(p.orderId)}"`);
+      }
+      return { a: assetId, o: oid };
     });
 
     const action: HLCancelAction = {
@@ -661,6 +702,20 @@ export class HIP4TradingAdapter implements PredictionTradingAdapter {
       };
     }
 
+    // Only a real boolean is accepted: a truthy non-boolean from an untyped
+    // caller would otherwise be dropped and the modify sent without the flag.
+    // null is treated like undefined (no `a`), as for cloid.
+    if (
+      params.alwaysPlace !== undefined &&
+      params.alwaysPlace !== null &&
+      typeof params.alwaysPlace !== "boolean"
+    ) {
+      return {
+        success: false,
+        error: `Invalid alwaysPlace "${String(params.alwaysPlace)}": expected true or false`,
+      };
+    }
+
     // Reuse buildOrderWire so modify shares the same price/size/notional
     // validation as placeOrder - the wire format is identical.
     const wireResult = this.buildOrderWire({
@@ -672,26 +727,34 @@ export class HIP4TradingAdapter implements PredictionTradingAdapter {
       amount: params.amount,
       timeInForce: params.timeInForce,
       markPx: params.markPx,
+      cloid: params.cloid,
     });
     if ("error" in wireResult) {
       return { success: false, error: wireResult.error };
     }
 
-    const oid = parseInt(params.orderId, 10);
-    if (!Number.isFinite(oid)) {
-      return { success: false, error: `Invalid orderId "${params.orderId}"` };
+    const oid = parseOid(params.orderId);
+    if (oid === undefined) {
+      return {
+        success: false,
+        error: `Invalid orderId "${String(params.orderId)}": expected the exchange oid as a decimal integer`,
+      };
     }
 
+    // `a` (always_place) is set only when true: HL rejects actions hashed
+    // with `a: false`, so the key must be absent otherwise.
     const action: HLModifyAction = {
       type: "modify",
       oid,
       order: wireResult.wire,
+      ...(params.alwaysPlace === true ? { a: true as const } : {}),
     };
     const sortedAction = sortModifyAction(action);
 
     this.client.log("debug", "Modify wire", {
       oid,
       order: wireResult.wire,
+      alwaysPlace: sortedAction.a === true,
     });
 
     try {
@@ -722,10 +785,12 @@ export class HIP4TradingAdapter implements PredictionTradingAdapter {
       }
 
       // Modify's success response shape is looser than placeOrder: HL
-      // sometimes omits `response.data.statuses` (just returns
-      // `{status: "ok"}`). Treat that as "order still resting at the same
-      // oid" rather than crashing the UI. Structured responses only -
-      // string responses on success are not a thing HL sends.
+      // usually returns just `{status: "ok", response: {type: "default"}}`
+      // with no statuses. The exchange still gives the modified order a NEW
+      // oid, which this response does not carry; the original oid returned
+      // below is only a placeholder, so read the new oid from open orders.
+      // Structured responses only - string responses on success are not a
+      // thing HL sends.
       const structured =
         res.response && typeof res.response !== "string" ? res.response : null;
       const firstStatus = structured?.data?.statuses?.[0];
