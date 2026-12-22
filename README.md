@@ -10,6 +10,12 @@
   <img src="https://img.shields.io/npm/l/@outcome.xyz/hip4" alt="license" />
 </p>
 
+<p align="center">
+  <a href="https://docs.outcome.xyz/sdk/introduction">Documentation</a> ·
+  <a href="https://docs.outcome.xyz/sdk/quickstart">Quickstart</a> ·
+  <a href="https://docs.outcome.xyz/sdk/changelog">Changelog</a>
+</p>
+
 ---
 
 TypeScript SDK for Hyperliquid HIP-4 prediction markets. Zero runtime dependencies.
